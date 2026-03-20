@@ -1,5 +1,6 @@
 import { LitElement } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import { parseAgentSessionKey } from "../../../src/routing/session-key.js";
 import { i18n, I18nController, isSupportedLocale } from "../i18n/index.ts";
 import {
   handleChannelConfigReload as handleChannelConfigReloadInternal,
@@ -146,6 +147,7 @@ export class OpenClawApp extends LitElement {
   @state() serverVersion: string | null = null;
 
   @state() sessionKey = this.settings.sessionKey;
+  @state() currentAgentId = parseAgentSessionKey(this.settings.sessionKey)?.agentId ?? null;
   @state() chatLoading = false;
   @state() chatSending = false;
   @state() chatMessage = "";
