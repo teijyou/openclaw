@@ -2,6 +2,7 @@ import {
   GATEWAY_EVENT_UPDATE_AVAILABLE,
   type GatewayUpdateAvailableEventPayload,
 } from "../../../src/gateway/events.js";
+import { parseAgentSessionKey } from "../../../src/sessions/session-key-utils.js";
 import { CHAT_SESSIONS_ACTIVE_MINUTES, flushChatQueueForEvent } from "./app-chat.ts";
 import type { EventLogEntry } from "./app-events.ts";
 import {
@@ -77,6 +78,7 @@ type GatewayHost = {
   assistantAgentId: string | null;
   serverVersion: string | null;
   sessionKey: string;
+  currentAgentId: string | null;
   chatRunId: string | null;
   refreshSessionsAfterChat: Set<string>;
   execApprovalQueue: ExecApprovalRequest[];
@@ -169,6 +171,7 @@ function applySessionDefaults(host: GatewayHost, defaults?: SessionDefaultsSnaps
   if (nextSessionKey !== host.sessionKey) {
     host.sessionKey = nextSessionKey;
   }
+  host.currentAgentId = parseAgentSessionKey(nextSessionKey)?.agentId ?? host.currentAgentId;
   if (shouldUpdateSettings) {
     applySettings(host as unknown as Parameters<typeof applySettings>[0], nextSettings);
   }

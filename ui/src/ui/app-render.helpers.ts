@@ -1,5 +1,6 @@
 import { html, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
+import { buildAgentMainSessionKey } from "../../../src/routing/session-key.js";
 import { parseAgentSessionKey } from "../../../src/sessions/session-key-utils.js";
 import { t } from "../i18n/index.ts";
 import { refreshChat } from "./app-chat.ts";
@@ -134,10 +135,50 @@ function renderCronFilterIcon(hiddenCount: number) {
 }
 
 export function renderChatSessionSelect(state: AppViewState) {
-  const sessionGroups = resolveSessionOptionGroups(state, state.sessionKey, state.sessionsResult);
+  const resolvedAgentId =
+    state.currentAgentId ??
+    parseAgentSessionKey(state.sessionKey)?.agentId ??
+    state.agentsList?.defaultId ??
+    state.agentsList?.agents?.[0]?.id ??
+    "main";
+  const sessionGroups = resolveSessionOptionGroups(
+    state,
+    state.sessionKey,
+    state.sessionsResult,
+    resolvedAgentId,
+  );
+  const knownAgents = state.agentsList?.agents ?? [];
+  const showAgentPicker = knownAgents.length > 1;
   const modelSelect = renderChatModelSelect(state);
   return html`
     <div class="chat-controls__session-row">
+      ${
+        showAgentPicker
+          ? html`
+            <label class="field chat-controls__session chat-controls__agent">
+              <select
+                .value=${resolvedAgentId}
+                ?disabled=${!state.connected || state.chatSending}
+                @change=${(e: Event) => {
+                  const next = (e.target as HTMLSelectElement).value;
+                  if (!next || next === resolvedAgentId) {
+                    return;
+                  }
+                  void switchChatAgent(state, next);
+                }}
+              >
+                ${repeat(
+                  knownAgents,
+                  (entry) => entry.id,
+                  (entry) => html`
+                    <option value=${entry.id}>${entry.identity?.name?.trim() || entry.name?.trim() || entry.id}</option>
+                  `,
+                )}
+              </select>
+            </label>
+          `
+          : nothing
+      }
       <label class="field chat-controls__session">
         <select
           .value=${state.sessionKey}
@@ -488,6 +529,7 @@ export function renderChatMobileToggle(state: AppViewState) {
 }
 
 export function switchChatSession(state: AppViewState, nextSessionKey: string) {
+  state.currentAgentId = parseAgentSessionKey(nextSessionKey)?.agentId ?? state.currentAgentId;
   state.sessionKey = nextSessionKey;
   state.chatMessage = "";
   state.chatStream = null;
@@ -510,6 +552,25 @@ export function switchChatSession(state: AppViewState, nextSessionKey: string) {
   );
   void loadChatHistory(state as unknown as ChatState);
   void refreshSessionOptions(state);
+}
+
+export async function switchChatAgent(state: AppViewState, nextAgentId: string) {
+  const targetAgentId = nextAgentId.trim().toLowerCase();
+  if (!targetAgentId) {
+    return;
+  }
+  state.currentAgentId = targetAgentId;
+  await loadSessions(state as unknown as Parameters<typeof loadSessions>[0], {
+    activeMinutes: 0,
+    limit: 0,
+    includeGlobal: true,
+    includeUnknown: true,
+  });
+  const nextSessionKey = resolvePreferredAgentSessionKey(
+    targetAgentId,
+    state.sessionsResult?.sessions ?? [],
+  );
+  switchChatSession(state, nextSessionKey);
 }
 
 async function refreshSessionOptions(state: AppViewState) {
@@ -789,6 +850,7 @@ export function resolveSessionOptionGroups(
   state: AppViewState,
   sessionKey: string,
   sessions: SessionsListResult | null,
+  scopedAgentId?: string,
 ): SessionOptionGroup[] {
   const rows = sessions?.sessions ?? [];
   const hideCron = state.sessionsHideCron ?? true;
@@ -820,6 +882,9 @@ export function resolveSessionOptionGroups(
     seenKeys.add(key);
     const row = byKey.get(key);
     const parsed = parseAgentSessionKey(key);
+    if (scopedAgentId && parsed?.agentId !== scopedAgentId && key !== sessionKey) {
+      return;
+    }
     const group = parsed
       ? ensureGroup(
           `agent:${parsed.agentId.toLowerCase()}`,
@@ -878,6 +943,23 @@ function resolveAgentGroupLabel(state: AppViewState, agentIdRaw: string): string
   );
   const name = agent?.identity?.name?.trim() || agent?.name?.trim() || "";
   return name && name !== agentIdRaw ? `${name} (${agentIdRaw})` : agentIdRaw;
+}
+
+function resolvePreferredAgentSessionKey(
+  agentId: string,
+  sessions: Array<SessionsListResult["sessions"][number]>,
+): string {
+  const mainSessionKey = buildAgentMainSessionKey({ agentId });
+  const matching = sessions.filter((entry) => parseAgentSessionKey(entry.key)?.agentId === agentId);
+  const mainSession = matching.find((entry) => entry.key === mainSessionKey);
+  if (mainSession) {
+    return mainSessionKey;
+  }
+  const latestSession = matching
+    .slice()
+    .toSorted((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+    .at(0);
+  return latestSession?.key ?? mainSessionKey;
 }
 
 function resolveSessionScopedOptionLabel(

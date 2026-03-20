@@ -10,6 +10,7 @@ export type AgentsState = {
   agentsError: string | null;
   agentsList: AgentsListResult | null;
   agentsSelectedId: string | null;
+  currentAgentId?: string | null;
   toolsCatalogLoading: boolean;
   toolsCatalogLoadingAgentId?: string | null;
   toolsCatalogError: string | null;
@@ -35,6 +36,13 @@ export async function loadAgents(state: AgentsState) {
       const known = res.agents.some((entry) => entry.id === selected);
       if (!selected || !known) {
         state.agentsSelectedId = res.defaultId ?? res.agents[0]?.id ?? null;
+      }
+      const currentAgentId = state.currentAgentId?.trim();
+      const hasCurrent = currentAgentId
+        ? res.agents.some((entry) => entry.id === currentAgentId)
+        : false;
+      if (!hasCurrent) {
+        state.currentAgentId = res.defaultId ?? res.agents[0]?.id ?? null;
       }
     }
   } catch (err) {

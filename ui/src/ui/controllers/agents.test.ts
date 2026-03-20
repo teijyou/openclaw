@@ -13,6 +13,7 @@ function createState(): { state: AgentsState; request: ReturnType<typeof vi.fn> 
     agentsError: null,
     agentsList: null,
     agentsSelectedId: "main",
+    currentAgentId: null,
     toolsCatalogLoading: false,
     toolsCatalogError: null,
     toolsCatalogResult: null,
@@ -108,6 +109,39 @@ describe("loadAgents", () => {
     await loadAgents(state);
 
     expect(state.agentsSelectedId).toBe("main");
+  });
+
+  it("keeps current chat agent when it is still present", async () => {
+    const { state, request } = createState();
+    state.currentAgentId = "lab";
+    request.mockResolvedValue({
+      defaultId: "main",
+      mainKey: "main",
+      scope: "per-sender",
+      agents: [
+        { id: "main", name: "main" },
+        { id: "lab", name: "lab" },
+      ],
+    });
+
+    await loadAgents(state);
+
+    expect(state.currentAgentId).toBe("lab");
+  });
+
+  it("falls back current chat agent to default when missing", async () => {
+    const { state, request } = createState();
+    state.currentAgentId = "removed";
+    request.mockResolvedValue({
+      defaultId: "main",
+      mainKey: "main",
+      scope: "per-sender",
+      agents: [{ id: "main", name: "main" }],
+    });
+
+    await loadAgents(state);
+
+    expect(state.currentAgentId).toBe("main");
   });
 });
 
